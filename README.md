@@ -7,7 +7,7 @@
 
 [下载安装预览](https://github.com/MeliodasZHAO/deskflow-enhanced/releases) · [构建说明](#从源码构建)
 
-**当前可下载版本是 `1.27.0.17` 预览版。** 在这一版上，首次创建身份后可能无法立即开始连接。创建后退出并重新打开 Deskflow，让程序重新读取身份，再尝试配对。当前源码已包含首次设置、配对重试、加入新电脑以及 Windows 显示状态变化后的跨屏路线恢复修复。新版安装包正在做实机验收。
+**1.27.0.25 预览版已提供 Mac 和 Windows 安装包。** 本版改进首次配对引导、局域网设备发现和 Windows 显示模式恢复。退出《英雄联盟》和 WeGame 后直接切到 Mac 已通过实机验证。全新配置首次配对、双向完整输入和三台同时在线还未完成本版实机验收。 [下载 1.27.0.25 预览版](https://github.com/MeliodasZHAO/deskflow-enhanced/releases/tag/v1.27.0.25-preview)
 
 ![连接概览。两台示例电脑分别接收控制和提供键鼠](docs/screenshots/overview.png)
 
@@ -45,7 +45,7 @@ cmake --build build --config Release --parallel 2
 
 ## 验证与来源
 
-已在 Windows 提供键鼠、Mac 接收控制的组合上实测移动、单击和输入，并验证 Mac 核心挂起后自动恢复、应用强退后重新打开和主动暂停。高级逐屏排列需要两端支持对应功能并启用 TLS 与身份校验。反向物理键鼠、同时发生系统内存压力与 Windows 重启的组合场景，以及全屏和安全输入边界仍待覆盖。详细口径见[验证记录](docs/validation.md)。
+已在 Windows 提供键鼠、Mac 接收控制的组合上实测移动、单击和输入，并验证 Mac 核心挂起后自动恢复、应用强退后重新打开和主动暂停。高级逐屏排列需要两端支持对应功能并启用 TLS 与身份校验。反向物理键鼠、同时发生系统内存压力与 Windows 重启的组合场景，以及其他全屏和安全输入场景仍待覆盖。详细口径见[验证记录](docs/validation.md)。
 
 基于 [Deskflow 上游源码](https://github.com/deskflow/deskflow/tree/c4eb0426f61e54278bf6d140411c5d218ea100e5)，感谢上游及其贡献者。保留上游版权声明、[GPL-2.0 许可证](LICENSE)、[OpenSSL 例外](LICENSES/LicenseRef-OpenSSL-Exception.txt)及各组件的[许可证](LICENSES/)。开发过程中使用了 OpenAI Codex（含 GPT‑6.1 Sol）辅助实现和测试。
 
@@ -53,4 +53,4 @@ cmake --build build --config Release --parallel 2
 
 Deskflow Enhanced is an independently maintained derivative of Deskflow for sharing a keyboard and mouse between computers. It adds a common macOS and Windows connection interface, macOS permission guidance, nearby-device discovery and trust checks, a display arrangement editor, and recovery after stale sessions or an unresponsive core. This repository contains source code. The screenshots use offline demo devices. See [build instructions](docs/dev/build.md) and [validation notes](docs/validation.md).
 
-The current download is preview `1.27.0.17`. If the app stays paused after creating its local identity, quit and reopen it, then try pairing again. Installers with the fix are undergoing device testing.
+Preview `1.27.0.25` provides installers for Apple silicon Macs and Windows x64. Switching from Windows to Mac after quitting League of Legends and WeGame was verified on hardware. Fresh-profile first pairing, full input in both directions, and simultaneous use of three computers are still awaiting device validation for this preview. [Download the preview](https://github.com/MeliodasZHAO/deskflow-enhanced/releases/tag/v1.27.0.25-preview).
