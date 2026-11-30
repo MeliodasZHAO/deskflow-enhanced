@@ -44,6 +44,50 @@ private Q_SLOTS:
     QVERIFY(!recovery.observe(2, 9, 10, 10));
   }
 
+  void retainsCaptureWhenMotionSpansAForegroundChange()
+  {
+    WindowsMouseHookRecovery recovery;
+    recovery.cursorCaptured();
+    QVERIFY(!recovery.observe(1, 20, 10, 10));
+    QVERIFY(!recovery.observe(2, 21, 10, 10));
+    QVERIFY(recovery.observe(2, 21, 10, 10));
+  }
+
+  void retriesFailedRefreshesAtTheEdge()
+  {
+    WindowsMouseHookRecovery recovery;
+    recovery.cursorCaptured();
+    QVERIFY(!recovery.observe(1, 20, 10, 10));
+    QVERIFY(recovery.observe(1, 20, 10, 10));
+    recovery.refreshCompleted(false);
+
+    for (int attempt = 0; attempt < 2; ++attempt) {
+      for (int i = 0; i < 4; ++i)
+        QVERIFY(!recovery.observe(1, 20, 10, 10));
+      QVERIFY(recovery.observe(1, 20, 10, 10));
+      recovery.refreshCompleted(false);
+    }
+    for (int i = 0; i < 10; ++i)
+      QVERIFY(!recovery.observe(1, 20, 10, 10));
+  }
+
+  void stopsRetryingAfterARefreshSucceeds()
+  {
+    WindowsMouseHookRecovery recovery;
+    recovery.cursorCaptured();
+    QVERIFY(!recovery.observe(1, 20, 10, 10));
+    QVERIFY(recovery.observe(1, 20, 10, 10));
+    recovery.refreshCompleted(false);
+
+    for (int i = 0; i < 4; ++i)
+      QVERIFY(!recovery.observe(1, 20, 10, 10));
+    QVERIFY(recovery.observe(1, 20, 10, 10));
+    recovery.refreshCompleted(true);
+
+    for (int i = 0; i < 10; ++i)
+      QVERIFY(!recovery.observe(1, 20, 10, 10));
+  }
+
   void discardsMotionWithoutAMatchingObservation()
   {
     WindowsMouseHookRecovery recovery;

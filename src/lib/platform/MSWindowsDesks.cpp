@@ -785,7 +785,8 @@ void MSWindowsDesks::deskThread(const void *vdesk)
       break;
 
     case DESKFLOW_MSG_REFRESH_MOUSE_HOOK:
-      if (MSWindowsHook::refreshMouseHook()) {
+      desk->m_mouseHookRefreshed = MSWindowsHook::refreshMouseHook();
+      if (desk->m_mouseHookRefreshed) {
         LOG_INFO("refreshed Windows mouse hook after a local input interruption");
       }
       break;
@@ -954,6 +955,7 @@ void MSWindowsDesks::checkMouseHook()
           cursor.ptScreenPos.y
       )) {
     sendMessage(DESKFLOW_MSG_REFRESH_MOUSE_HOOK, 0, 0);
+    m_mouseHookRecovery.refreshCompleted(m_activeDesk->m_mouseHookRefreshed);
   }
 }
 

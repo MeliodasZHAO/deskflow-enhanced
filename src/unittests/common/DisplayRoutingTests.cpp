@@ -140,6 +140,32 @@ private Q_SLOTS:
     t.remove("Mac");
     QVERIFY(!layout().cross(t, "Windows", "w", Side::Left, {0, 300}));
   }
+  void routeReturnsWhenOnlyPerMonitorGeometrySettles()
+  {
+    const Topologies desktop{
+        {"Windows", Topology{
+                        {{"main", {0, 0, 2560, 1440}, {0, 0, 3840, 2160}, {3840, 2160}, {}},
+                         {"side", {2560, 0, 1463, 914}, {3840, 0, 2560, 1600}, {2560, 1600}, {}}}
+                    }},
+        {"Mac", Topology{{{"mac", {0, 0, 1920, 1080}, {0, 0, 1920, 1080}, {3840, 2160}, {}}}}}
+    };
+    const Layout saved{
+        {{"Windows", "main", {0, 0}, QSizeF(2560, 1440)},
+         {"Windows", "side", {2560, 0}, QSizeF(1707, 1067)},
+         {"Mac", "mac", {570, -1080}, QSizeF(1920, 1080)}},
+        {{"Windows", desktop["Windows"].revision()}, {"Mac", desktop["Mac"].revision()}}
+    };
+    auto transitioning = desktop;
+    transitioning["Windows"].monitors[0].logical.setHeight(1600);
+    QCOMPARE(transitioning["Windows"].monitors[0].input, desktop["Windows"].monitors[0].input);
+    QVERIFY(saved.available(transitioning).routes(transitioning).isEmpty());
+
+    const auto live = saved.available(desktop);
+    const auto crossing = live.cross(desktop, "Windows", "main", Side::Top, {1920, 0});
+    QVERIFY(crossing);
+    QCOMPARE(crossing->device, QString("Mac"));
+    QCOMPARE(live.encode(), saved.encode());
+  }
   void readOnlyNativeSnapshotHasStableIdentity()
   {
 #ifdef Q_OS_MACOS

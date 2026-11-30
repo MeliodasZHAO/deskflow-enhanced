@@ -268,6 +268,11 @@ private:
   // implement them.  returns true iff a switch is permitted.
   bool monitorMotion(int32_t x, int32_t y, int32_t previousX, int32_t previousY, bool primary);
   void refreshMonitorRouting();
+  void publishMonitorTopology(BaseClientProxy *client, const deskflow::display::Topology &topology);
+#ifdef Q_OS_WIN
+  void refreshWindowsMonitorTopology();
+  EventQueueTimer *m_monitorTopologyTimer = nullptr;
+#endif
   deskflow::display::Topologies m_monitorTopologies;
   std::optional<deskflow::display::Layout> m_monitorLayout;
   deskflow::display::Layout m_liveMonitorLayout;

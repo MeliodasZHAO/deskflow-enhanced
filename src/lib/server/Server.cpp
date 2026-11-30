@@ -154,12 +154,25 @@ Server::Server(ServerConfig &config, PrimaryClient *primaryClient, deskflow::Com
     LOG_INFO("default computer lock is on, locking cursor to computer");
     m_lockedToComputer = true;
   }
+
+#ifdef Q_OS_WIN
+  // A per-monitor change can leave the virtual desktop bounds unchanged.
+  // Qt can also still have the previous geometry when WM_DISPLAYCHANGE arrives.
+  m_monitorTopologyTimer = m_events->newTimer(1.0, nullptr);
+  m_events->addHandler(EventTypes::Timer, m_monitorTopologyTimer, [this](const auto &) {
+    refreshWindowsMonitorTopology();
+  });
+#endif
 }
 
 Server::~Server()
 {
   // remove event handlers and timers
   using enum EventTypes;
+#ifdef Q_OS_WIN
+  m_events->removeHandler(Timer, m_monitorTopologyTimer);
+  m_events->deleteTimer(m_monitorTopologyTimer);
+#endif
   m_events->removeHandler(KeyStateKeyDown, m_inputFilter);
   m_events->removeHandler(KeyStateKeyUp, m_inputFilter);
   m_events->removeHandler(KeyStateKeyRepeat, m_inputFilter);
@@ -1752,11 +1765,32 @@ void Server::monitorTopologyChanged(BaseClientProxy *client)
   // but publish/use it only after the existing name/adoption checks succeed.
   if (!m_clientSet.contains(client))
     return;
+  publishMonitorTopology(
+      client, client == m_primaryClient   ? deskflow::display::localTopology()
+              : client->monitorTopology() ? *client->monitorTopology()
+                                          : deskflow::display::Topology{}
+  );
+}
+
+#ifdef Q_OS_WIN
+void Server::refreshWindowsMonitorTopology()
+{
+  if (!m_monitorLayout)
+    return;
+
+  const auto name = QString::fromStdString(getName(m_primaryClient));
+  const auto previous = m_monitorTopologies.constFind(name);
+  const auto topology = deskflow::display::localTopology();
+  const auto previousBytes = previous == m_monitorTopologies.cend() ? QByteArray{} : previous->encode();
+  if (topology.encode() != previousBytes)
+    publishMonitorTopology(m_primaryClient, topology);
+}
+#endif
+
+void Server::publishMonitorTopology(BaseClientProxy *client, const deskflow::display::Topology &topology)
+{
   ++m_workspaceGeneration;
   const auto name = QString::fromStdString(getName(client));
-  auto topology = client == m_primaryClient   ? deskflow::display::localTopology()
-                  : client->monitorTopology() ? *client->monitorTopology()
-                                              : deskflow::display::Topology{};
   if (topology.error().isEmpty())
     m_monitorTopologies.insert(name, topology);
   else
