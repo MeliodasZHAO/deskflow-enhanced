@@ -15,10 +15,13 @@
 
 | 场景 | 使用体验 |
 | --- | --- |
-| 连接与切换 | macOS 和 Windows 共用一套界面和状态逻辑。概览直接显示哪台电脑提供键鼠、哪台接收控制，以及当前能执行的操作。候选版默认优先使用简体中文。 |
-| 首次设置 | macOS 集成键鼠权限检查和授权指引。支持发现局域网内的电脑、保存可信设备与手动输入地址。首次配对时核对对端身份。 |
-| 屏幕排列 | 拖放电脑和显示器，调整相对位置，确认鼠标可跨越的边缘。排列支持草稿、撤销和保存。控制端负责应用排列，接收端可查看已生效的结果。 |
-| 断线与恢复 | 同名旧会话占用时限次重试。共享核心失去响应时清除旧连接状态，并使用已保存的信任配置重连。主动暂停后保持停止。macOS 上，界面强退时同时清理其后台核心。 |
+| 跨平台界面 | Mac 和 Windows 共用概览、连接和屏幕排列界面。概览直接显示谁提供键鼠、谁接收控制，以及当前可以执行的操作。候选版优先使用简体中文。 |
+| 首次设置与局域网发现 | Mac 上提供键鼠授权检查和指引。创建本机身份后可继续配对。连接附近电脑时保留所选网卡对应的地址及端口，也可以手动输入地址。 |
+| 配对与角色切换 | 首次连接时核对对端身份。可保存可信设备。由接收端改为提供键鼠时，清除上一角色用于核对服务端的指纹。 |
+| 屏幕排列 | 拖动电脑和单块显示器，设置可跨越的边缘。支持保存、撤销和查看草稿。控制端负责应用排列，接收端可查看生效结果。 |
+| 加入新电脑 | 共享中确认加入设备后，运行中的核心尝试重新加载新布局。加载失败时会提示稍后重启共享。三台同时在线仍待本版实机验收。 |
+| 断线与进程恢复 | 同名旧会话占用时限次重试。共享核心无响应时使用已保存的信任配置恢复连接。主动暂停后保持停止。Mac 界面强退时清理残留核心。 |
+| Windows 全屏退出 | 鼠标捕获异常和显示模式变化时重新检查跨屏路线。已在退出《英雄联盟》和 WeGame 的实测中验证，Windows 鼠标可以直接切到 Mac。 |
 
 ## 界面预览
 
@@ -45,12 +48,12 @@ cmake --build build --config Release --parallel 2
 
 ## 验证与来源
 
-已在 Windows 提供键鼠、Mac 接收控制的组合上实测移动、单击和输入，并验证 Mac 核心挂起后自动恢复、应用强退后重新打开和主动暂停。高级逐屏排列需要两端支持对应功能并启用 TLS 与身份校验。反向物理键鼠、同时发生系统内存压力与 Windows 重启的组合场景，以及其他全屏和安全输入场景仍待覆盖。详细口径见[验证记录](docs/validation.md)。
+早期版本已在 Windows 提供键鼠、Mac 接收控制的组合上实测移动、单击和输入，并验证 Mac 核心挂起后自动恢复、应用强退后重新打开和主动暂停。1.27.0.25 的退游戏实测观察到两端沿用同一条连接。高级逐屏排列需要两端支持对应功能并启用 TLS 与身份校验。反向物理键鼠、同时发生系统内存压力与 Windows 重启的组合场景，以及其他全屏和安全输入场景仍待覆盖。详细口径见[验证记录](docs/validation.md)。
 
 基于 [Deskflow 上游源码](https://github.com/deskflow/deskflow/tree/c4eb0426f61e54278bf6d140411c5d218ea100e5)，感谢上游及其贡献者。保留上游版权声明、[GPL-2.0 许可证](LICENSE)、[OpenSSL 例外](LICENSES/LicenseRef-OpenSSL-Exception.txt)及各组件的[许可证](LICENSES/)。开发过程中使用了 OpenAI Codex（含 GPT‑6.1 Sol）辅助实现和测试。
 
 ## English summary
 
-Deskflow Enhanced is an independently maintained derivative of Deskflow for sharing a keyboard and mouse between computers. It adds a common macOS and Windows connection interface, macOS permission guidance, nearby-device discovery and trust checks, a display arrangement editor, and recovery after stale sessions or an unresponsive core. This repository contains source code. The screenshots use offline demo devices. See [build instructions](docs/dev/build.md) and [validation notes](docs/validation.md).
+Deskflow Enhanced is an independently maintained derivative of Deskflow for sharing a keyboard and mouse between computers. It adds a common macOS and Windows connection interface, macOS permission guidance, nearby-device discovery and trust checks, per-display arrangements, layout reload when admitting a new computer, and recovery after stale sessions or an unresponsive core. Windows also rechecks display routes after display mode changes. This repository contains source code. The screenshots use offline demo devices. See [build instructions](docs/dev/build.md) and [validation notes](docs/validation.md).
 
 Preview `1.27.0.25` provides installers for Apple silicon Macs and Windows x64. Switching from Windows to Mac after quitting League of Legends and WeGame was verified on hardware. Fresh-profile first pairing, full input in both directions, and simultaneous use of three computers are still awaiting device validation for this preview. [Download the preview](https://github.com/MeliodasZHAO/deskflow-enhanced/releases/tag/v1.27.0.25-preview).
