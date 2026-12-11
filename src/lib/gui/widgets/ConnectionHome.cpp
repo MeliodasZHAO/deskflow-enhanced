@@ -597,6 +597,22 @@ ConnectionHome::ConnectionHome(QWidget *parent) : QWidget(parent)
   actions->addWidget(m_layout);
   actionBodyLayout->addWidget(actionArea);
   actionCard->addWidget(actionBody);
+  m_microphone = button(m_actionCard, "homeMicrophone");
+  m_microphone->setProperty("quiet", true);
+  auto *microphoneActions = new QWidget(m_actionCard);
+  auto *microphoneRow = new FlowLayout(microphoneActions, 8);
+  microphoneRow->addWidget(m_microphone);
+  m_microphoneSettings = button(microphoneActions, "homeMicrophoneSettings");
+  m_microphoneSettings->setProperty("quiet", true);
+  microphoneRow->addWidget(m_microphoneSettings);
+  microphoneActions->hide();
+  actionCard->addWidget(microphoneActions);
+  connect(m_microphoneSettings, &QPushButton::clicked, this, &ConnectionHome::microphoneSettingsRequested);
+  m_microphoneDetail = label(m_actionCard, "homeMicrophoneDetail", 11);
+  m_microphoneDetail->setWordWrap(true);
+  m_microphoneDetail->hide();
+  actionCard->addWidget(m_microphoneDetail);
+  connect(m_microphone, &QPushButton::clicked, this, &ConnectionHome::microphoneRequested);
   content->addWidget(m_actionCard);
 
   auto *footer = new QWidget(m_column);
@@ -1271,6 +1287,21 @@ void ConnectionHome::render()
   // A word-wrapped label's minimum changes after the page width is known.
   // Preserve each card's complete content rather than clipping it to fit.
   m_session->setMinimumHeight(m_session->minimumSizeHint().height());
+  m_actionCard->setMinimumHeight(m_actionCard->minimumSizeHint().height());
+}
+
+void ConnectionHome::setMicrophoneText(const QString &label, const QString &detail, const QString &settingsAction)
+{
+  if (m_microphone->text() == label && m_microphoneDetail->text() == detail &&
+      m_microphoneSettings->text() == settingsAction)
+    return;
+  m_microphone->setText(label);
+  m_microphone->setAccessibleDescription(detail);
+  m_microphone->parentWidget()->setVisible(!label.isEmpty());
+  m_microphoneSettings->setText(settingsAction);
+  m_microphoneSettings->setVisible(!settingsAction.isEmpty());
+  m_microphoneDetail->setText(detail);
+  m_microphoneDetail->setVisible(!detail.isEmpty());
   m_actionCard->setMinimumHeight(m_actionCard->minimumSizeHint().height());
 }
 

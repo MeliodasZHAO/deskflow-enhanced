@@ -1,0 +1,7 @@
+#!/bin/sh
+# SPDX-FileCopyrightText: (C) 2026 Deskflow Enhanced contributors
+# SPDX-License-Identifier: MIT
+# An active audio daemon discovers new HAL plug-ins when it next starts.
+if [ "${3:-/}" = "/" ]; then
+  /usr/bin/killall -TERM coreaudiod 2>/dev/null || true
+fi

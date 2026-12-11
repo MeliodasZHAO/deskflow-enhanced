@@ -1108,6 +1108,62 @@ Do you want to connect to the server?
     <context>
         <name>MainWindow</name>
         <message>
+            <source>Open microphone permissions</source>
+            <translation>打开麦克风权限</translation>
+        </message>
+        <message>
+            <source>Open Dictation settings</source>
+            <translation>打开听写设置</translation>
+        </message>
+        <message>
+            <source>Stop microphone sharing</source>
+            <translation>停止共享麦克风</translation>
+        </message>
+        <message>
+            <source>Share microphone</source>
+            <translation>共享麦克风</translation>
+        </message>
+        <message>
+            <source>Use Windows microphone</source>
+            <translation>使用 Windows 麦克风</translation>
+        </message>
+        <message>
+            <source>In System Settings → Keyboard → Dictation, choose Deskflow Microphone or Automatic.</source>
+            <translation>前往「系统设置 → 键盘 → 听写」，将麦克风来源设为 Deskflow Microphone 或「自动」。</translation>
+        </message>
+        <message>
+            <source>Set up microphone</source>
+            <translation>设置共享麦克风</translation>
+        </message>
+        <message>
+            <source>Waiting for Mac · Cancel</source>
+            <translation>等待 Mac · 取消</translation>
+        </message>
+        <message>
+            <source>Click Use Windows microphone in Deskflow on the selected Mac.</source>
+            <translation>在选定的 Mac 上打开 Deskflow，点击「使用 Windows 麦克风」。</translation>
+        </message>
+        <message>
+            <source>Connecting microphone · Cancel</source>
+            <translation>正在连接麦克风 · 取消</translation>
+        </message>
+        <message>
+            <source>Microphone disconnected. Confirm sharing on both computers and try again.</source>
+            <translation>麦克风已断开。请确认两端都已开启麦克风共享后重试。</translation>
+        </message>
+        <message>
+            <source>Could not open the Windows microphone. Check the default input and desktop app microphone access.</source>
+            <translation>无法打开 Windows 麦克风。请检查默认输入设备，并允许桌面应用访问麦克风。</translation>
+        </message>
+        <message>
+            <source>Send microphone to</source>
+            <translation>选择接收麦克风的电脑</translation>
+        </message>
+        <message>
+            <source>The Deskflow microphone installer could not be opened.</source>
+            <translation>无法打开 Deskflow 麦克风安装程序。</translation>
+        </message>
+        <message>
             <source>This computer's name:</source>
             <translation>此计算机名称：</translation>
         </message>

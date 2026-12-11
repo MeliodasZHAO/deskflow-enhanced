@@ -52,6 +52,14 @@ add_executable(${target} WIN32 MACOSX_BUNDLE
   ${guiEntry}
 )
 
+if(APPLE AND DESKFLOW_CANDIDATE_BUILD)
+  add_subdirectory("${CMAKE_SOURCE_DIR}/deploy/enhanced/microphone" microphone-package)
+  add_dependencies(${target} DeskflowMicrophonePackage)
+  set(microphone_package "${CMAKE_BINARY_DIR}/deskflow-microphone.pkg")
+  set_source_files_properties("${microphone_package}" PROPERTIES GENERATED TRUE MACOSX_PACKAGE_LOCATION Resources)
+  target_sources(${target} PRIVATE "${microphone_package}")
+endif()
+
 if(DESKFLOW_UI_REVIEW_BUILD)
   find_package(Qt6 REQUIRED COMPONENTS LinguistTools)
   qt_add_lrelease(TS_FILES "${CMAKE_SOURCE_DIR}/translations/deskflow_zh_CN.ts" "${CMAKE_SOURCE_DIR}/translations/deskflow_en.ts"

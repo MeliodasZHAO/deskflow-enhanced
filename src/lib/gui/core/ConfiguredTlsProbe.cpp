@@ -32,7 +32,14 @@ bool certificateIsCurrent(const QSslCertificate &certificate)
          certificate.effectiveDate() <= now && now < certificate.expiryDate();
 }
 
-bool pinnedCertificateErrors(const QList<QSslError> &errors)
+} // namespace
+
+bool pinsCertificate(const QSslCertificate &certificate, const QString &expected)
+{
+  return !expected.isEmpty() && certificateIsCurrent(certificate) && fingerprint(certificate) == expected;
+}
+
+bool isPinnedCertificateErrorList(const QList<QSslError> &errors)
 {
   for (const auto &error : errors) {
     switch (error.error()) {
@@ -49,7 +56,6 @@ bool pinnedCertificateErrors(const QList<QSslError> &errors)
   }
   return true;
 }
-} // namespace
 
 ProbeIdentity configuredProbeIdentity()
 {
@@ -188,8 +194,7 @@ void ConfiguredTlsProbe::start(
     // or public CA. Unrelated certificate failures remain fatal.
     if (socket != m_socket)
       return;
-    if (!certificateIsCurrent(socket->peerCertificate()) ||
-        fingerprint(socket->peerCertificate()) != m_context.expected || !pinnedCertificateErrors(errors)) {
+    if (!pinsCertificate(socket->peerCertificate(), m_context.expected) || !isPinnedCertificateErrorList(errors)) {
       finish(false, false);
       return;
     }
@@ -210,8 +215,7 @@ void ConfiguredTlsProbe::start(
       return;
     const bool verified =
         socket == m_socket && m_scopes().contains(m_scope) && socket->localAddress() == m_scope.address &&
-        socket->peerAddress() == QHostAddress(m_numeric) && certificateIsCurrent(socket->peerCertificate()) &&
-        fingerprint(socket->peerCertificate()) == m_context.expected;
+        socket->peerAddress() == QHostAddress(m_numeric) && pinsCertificate(socket->peerCertificate(), m_context.expected);
     finish(verified, !verified && !m_scopes().contains(m_scope));
   });
   connect(socket, &QAbstractSocket::errorOccurred, this, [this, socket](QAbstractSocket::SocketError error) {

@@ -42,6 +42,7 @@ class RecentServersButton;
 class ConnectionDiagnostics;
 namespace deskflow::gui {
 class ConnectionHome;
+class MicrophoneSession;
 class AutomaticRecovery;
 class PowerMonitor;
 class NearbyDiscovery;
@@ -175,6 +176,12 @@ private:
   void resizeToContent();
   void setupControls();
   void setupConnectionHome();
+#if defined(DESKFLOW_CANDIDATE_BUILD) && (defined(Q_OS_WIN) || defined(Q_OS_MACOS))
+  void setupMicrophone();
+  void refreshMicrophone();
+  void toggleMicrophone();
+  QMap<QString, QString> microphoneTargets() const;
+#endif
   void setupDesktopWorkspace();
   void refreshDesktopWorkspace();
   void saveDesktopWorkspace(const QByteArray &state, const QByteArray &layout, bool apply);
@@ -262,6 +269,10 @@ private:
   QToolButton *m_connectionOptions = nullptr;
   QWidget *m_deviceActions = nullptr;
   deskflow::gui::ConnectionHome *m_home = nullptr;
+#if defined(DESKFLOW_CANDIDATE_BUILD) && (defined(Q_OS_WIN) || defined(Q_OS_MACOS))
+  deskflow::gui::MicrophoneSession *m_microphone = nullptr;
+  QAction *m_stopMicrophone = nullptr;
+#endif
   deskflow::gui::DesktopWorkspaceView *m_desktopWorkspace = nullptr;
   deskflow::display::Topology m_localWorkspaceTopology;
   std::optional<deskflow::display::WorkspaceSnapshot> m_workspaceSnapshot;

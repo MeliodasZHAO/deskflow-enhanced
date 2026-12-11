@@ -599,6 +599,9 @@ void MainWindow::setupConnectionHome()
   connect(Settings::instance(), &Settings::settingsChanged, this, [this] { refreshConnectionHome(); });
   m_statusBar->hide();
   setupDesktopWorkspace();
+#if defined(DESKFLOW_CANDIDATE_BUILD) && (defined(Q_OS_WIN) || defined(Q_OS_MACOS))
+  setupMicrophone();
+#endif
   refreshConnectionHome();
 }
 
@@ -763,6 +766,9 @@ void MainWindow::refreshConnectionHome()
       state.recoverySummary = tr("Address recovery: %1. Pausing also pauses recovery.").arg(policy.network.name);
   }
   m_home->setState(state);
+#if defined(DESKFLOW_CANDIDATE_BUILD) && (defined(Q_OS_WIN) || defined(Q_OS_MACOS))
+  refreshMicrophone();
+#endif
   refreshDesktopWorkspace();
 }
 

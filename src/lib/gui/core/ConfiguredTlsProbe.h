@@ -58,6 +58,8 @@ private:
   void finish(bool verified, bool retryable);
 };
 
+bool pinsCertificate(const QSslCertificate &, const QString &expected);
+bool isPinnedCertificateErrorList(const QList<QSslError> &);
 ProbeIdentity configuredProbeIdentity();
 TlsProbeExecutor *createConfiguredTlsProbe(QObject *, DiscoveryScopeSource);
 } // namespace deskflow::gui

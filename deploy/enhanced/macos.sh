@@ -10,7 +10,7 @@ fi
 build=$1
 qt=$2
 openssl=$3
-version=1.27.0.25
+version=1.27.0.26
 root=$(cd "$(dirname "$0")/../.." && pwd -P)
 common=(
   -DCMAKE_BUILD_TYPE=Release -DBUILD_INSTALLER=OFF -DSKIP_BUILD_TESTS=ON
@@ -55,6 +55,9 @@ for name in DeskflowCandidate deskflow-candidate-core deskflow-candidate-network
   fi
 done
 [[ -s "$app/Contents/Resources/translations/deskflow_zh_CN.qm" ]]
+[[ -s "$app/Contents/Resources/deskflow-microphone.pkg" ]]
+/usr/sbin/pkgutil --payload-files "$app/Contents/Resources/deskflow-microphone.pkg" > "$scratch/microphone-payload.txt"
+grep -Fxq './DeskflowMicrophone.driver/Contents/MacOS/DeskflowMicrophone' "$scratch/microphone-payload.txt"
 [[ -z $(find "$app" -type f \( -name '*.conf' ! -name qt.conf -o -name '*.state' -o -name '*.pem' -o -name '*.key' -o -name '*.log' \)) ]]
 codesign --force --deep --sign - "$app"
 codesign --verify --deep --strict "$app"

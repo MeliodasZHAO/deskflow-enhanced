@@ -56,6 +56,7 @@ public:
   explicit ConnectionHome(QWidget *parent = nullptr);
   void setState(const State &state);
   void setDesktopWidget(QWidget *widget);
+  void setMicrophoneText(const QString &label, const QString &detail = {}, const QString &settingsAction = {});
   State state() const
   {
     return m_state;
@@ -75,6 +76,8 @@ Q_SIGNALS:
   void connectionOptionsRequested();
   void diagnosticsRequested();
   void layoutRequested();
+  void microphoneRequested();
+  void microphoneSettingsRequested();
 
 protected:
   void changeEvent(QEvent *event) override;
@@ -94,9 +97,10 @@ private:
   QLabel *m_eyebrow, *m_title, *m_intro, *m_localName, *m_peerName, *m_localCaption, *m_peerCaption;
   QLabel *m_arrow, *m_status, *m_reason, *m_error, *m_addressLabel, *m_recovery, *m_linkMeta;
   QLabel *m_sidebarDevice, *m_sidebarState, *m_sidebarPeer, *m_sectionLink, *m_sectionControls;
+  QLabel *m_microphoneDetail;
   QLabel *m_directionCaption, *m_directionSummary, *m_footerNote;
   QProgressBar *m_progress;
-  QPushButton *m_find;
+  QPushButton *m_find, *m_microphone, *m_microphoneSettings;
   QWidget *m_session;
   QPushButton *m_share, *m_receive, *m_back, *m_primary, *m_manual, *m_direction;
   QPushButton *m_saved, *m_options, *m_diagnostics, *m_settings, *m_layout;

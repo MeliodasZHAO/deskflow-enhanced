@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleDevelopmentRegion</key><string>en</string>
+  <key>CFBundleExecutable</key><string>DeskflowMicrophone</string>
+  <key>CFBundleIdentifier</key><string>org.deskflow.enhanced.microphone</string>
+  <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+  <key>CFBundleName</key><string>Deskflow Microphone</string>
+  <key>CFBundlePackageType</key><string>BNDL</string>
+  <key>CFBundleShortVersionString</key><string>1.0.0</string>
+  <key>CFBundleVersion</key><string>1</string>
+  <key>CFPlugInFactories</key>
+  <dict>
+    <key>10836AA0-D783-446D-BD6A-F258310F47A3</key><string>DeskflowMicrophoneFactory</string>
+  </dict>
+  <key>CFPlugInTypes</key>
+  <dict>
+    <key>443ABAB8-E7B3-491A-B985-BEB9187030DB</key>
+    <array><string>10836AA0-D783-446D-BD6A-F258310F47A3</string></array>
+  </dict>
+  <key>sandboxSafe</key><true/>
+</dict>
+</plist>
