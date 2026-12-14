@@ -148,7 +148,7 @@ private Q_SLOTS:
     MemoryStream s;
     const std::string name = "Mac", payload = QJsonDocument(object).toJson(QJsonDocument::Compact).toStdString();
     ProtocolUtil::writef(&s, "%s%s", &name, &payload);
-    QVERIFY_EXCEPTION_THROWN(readTopologyMessage(&s, "Mac"), BadClientException);
+    QVERIFY_THROWS_EXCEPTION(BadClientException, readTopologyMessage(&s, "Mac"));
   }
   void mismatchedWorkspaceTopologyRejected()
   {
@@ -161,7 +161,7 @@ private Q_SLOTS:
     MemoryStream s;
     const std::string name = "Mac", payload = QJsonDocument(object).toJson(QJsonDocument::Compact).toStdString();
     ProtocolUtil::writef(&s, "%s%s", &name, &payload);
-    QVERIFY_EXCEPTION_THROWN(readTopologyMessage(&s, "Mac"), BadClientException);
+    QVERIFY_THROWS_EXCEPTION(BadClientException, readTopologyMessage(&s, "Mac"));
   }
   void invalidPeerDataIsRejected_data()
   {
@@ -181,7 +181,7 @@ private Q_SLOTS:
     MemoryStream s;
     const auto n = name.toStdString(), p = payload.toStdString();
     ProtocolUtil::writef(&s, "%s%s", &n, &p);
-    QVERIFY_EXCEPTION_THROWN(readTopologyMessage(&s, expected), BadClientException);
+    QVERIFY_THROWS_EXCEPTION(BadClientException, readTopologyMessage(&s, expected));
   }
   void truncatedPayloadRejected()
   {
@@ -189,7 +189,7 @@ private Q_SLOTS:
     writeTopologyMessage(&s, "Mac", fixture());
     s.bytes.remove(0, 4);
     s.bytes.chop(1);
-    QVERIFY_EXCEPTION_THROWN(readTopologyMessage(&s, "Mac"), BadClientException);
+    QVERIFY_THROWS_EXCEPTION(BadClientException, readTopologyMessage(&s, "Mac"));
   }
 };
 QTEST_GUILESS_MAIN(DisplayTopologyMessageTests)
