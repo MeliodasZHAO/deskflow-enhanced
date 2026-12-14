@@ -111,3 +111,5 @@ bool MicrophoneCapture::read(QByteArray &pcm)
   }
   return true;
 }
+
+} // namespace deskflow::gui

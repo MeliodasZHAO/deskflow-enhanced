@@ -1008,7 +1008,7 @@ void ConnectionHome::render()
   m_sectionLink->setVisible(!compactSession);
   m_reason->setVisible(!compactSession);
   m_recovery->setVisible(!compactSession && !m_state.recoverySummary.isEmpty());
-  m_status->setMaximumWidth(compactSession ? qMax(150, m_session->width() / 3) : QWIDGETSIZE_MAX);
+  m_status->setMaximumWidth(compactSession ? 360 : QWIDGETSIZE_MAX);
   for (auto *device : {m_localGlyph->parentWidget(), m_peerGlyph->parentWidget()}) {
     auto *box = qobject_cast<QBoxLayout *>(device->layout());
     box->setSpacing(12);

@@ -9,12 +9,21 @@
 #include <QSslSocket>
 #include <QTcpServer>
 #include <QtEndian>
+#include <QUuid>
 #include <algorithm>
 #include <utility>
 
 namespace deskflow::gui {
 namespace {
-constexpr QByteArrayView hello("DESKFLOW-MIC/1\n");
+// The mic channel is independent of the Deskflow keyboard/mouse protocol.
+// After mutual TLS, HELLO carries 16 bytes: zero for an explicit invitation,
+// otherwise the exact previous session id. Windows assigns the id, and the
+// receiver acknowledges only after its first playable audio packet.
+constexpr QByteArrayView hello("DESKFLOW-MIC/2\n");
+constexpr int idSize = 16;
+constexpr int recoveryWindow = 90000;
+constexpr char ready = 'A';
+constexpr char cancel = 'S';
 constexpr int maxPacket = 4096;
 constexpr int maxPendingBytes = 24576;
 constexpr int idleTimeout = 3000;
@@ -50,6 +59,10 @@ private:
 
 MicrophoneSession::MicrophoneSession(QObject *parent) : QObject(parent)
 {
+  m_retry.setSingleShot(true);
+  m_recoveryDeadline.setSingleShot(true);
+  connect(&m_retry, &QTimer::timeout, this, &MicrophoneSession::retry);
+  connect(&m_recoveryDeadline, &QTimer::timeout, this, [this] { finish(State::Failed); });
   m_deadline.setSingleShot(true);
   connect(&m_deadline, &QTimer::timeout, this, &MicrophoneSession::socketFailed);
 #ifdef Q_OS_WIN
@@ -64,7 +77,7 @@ MicrophoneSession::MicrophoneSession(QObject *parent) : QObject(parent)
 MicrophoneSession::~MicrophoneSession()
 {
   blockSignals(true);
-  stop();
+  finish(State::Off);
 }
 
 void MicrophoneSession::setState(State state)
@@ -75,7 +88,7 @@ void MicrophoneSession::setState(State state)
   Q_EMIT changed();
 }
 
-void MicrophoneSession::finish(State state)
+void MicrophoneSession::closeTransport()
 {
   m_deadline.stop();
 #ifdef Q_OS_WIN
@@ -91,8 +104,76 @@ void MicrophoneSession::finish(State state)
     server->close();
     server->deleteLater();
   }
+}
+
+void MicrophoneSession::finish(State state)
+{
+  m_retry.stop();
+  m_recoveryDeadline.stop();
+  m_sessionId.clear();
+  m_online = false;
+  m_delay = 500;
+  closeTransport();
   m_peer.clear();
   setState(state);
+}
+
+void MicrophoneSession::acknowledge()
+{
+  m_sessionId = m_handshakeId;
+  m_recoveryDeadline.stop();
+  m_retry.stop();
+  m_delay = 500;
+  setState(State::Active);
+}
+
+void MicrophoneSession::interrupt()
+{
+  if (m_sessionId.isEmpty()) {
+    finish(State::Failed);
+    return;
+  }
+  closeTransport();
+  m_retry.stop();
+  if (!m_online || m_sleeping) {
+    m_recoveryDeadline.stop();
+    m_delay = 500;
+  } else {
+    if (!m_recoveryDeadline.isActive())
+      m_recoveryDeadline.start(recoveryWindow);
+    m_retry.start(m_delay);
+    m_delay = std::min(8000, m_delay * 2);
+  }
+  setState(State::Restoring);
+}
+
+void MicrophoneSession::retry()
+{
+  if (m_state == State::Restoring && !m_sessionId.isEmpty() && m_online && !m_sleeping)
+    beginTransport();
+}
+
+void MicrophoneSession::setSleeping(bool sleeping)
+{
+  if (m_sleeping == sleeping)
+    return;
+  m_sleeping = sleeping;
+  if (running())
+    interrupt();
+}
+
+void MicrophoneSession::setPeerOnline(bool online, int inputPort, const QString &host)
+{
+  if (!running())
+    return;
+  if (m_online == online && (!online || (inputPort == m_port && host == m_host)))
+    return;
+  m_online = online;
+  if (online) {
+    m_port = inputPort;
+    m_host = host;
+  }
+  interrupt();
 }
 
 void MicrophoneSession::releaseSocket()
@@ -102,6 +183,7 @@ void MicrophoneSession::releaseSocket()
     socket->abort();
     socket->deleteLater();
   }
+  m_handshakeId.clear();
   m_pending.clear();
   m_helloReceived = false;
   m_verified = false;
@@ -112,17 +194,41 @@ void MicrophoneSession::socketFailed()
 #ifdef Q_OS_WIN
   // An unverified connection can never start capture or cancel the local
   // user's invitation. The invitation keeps its original expiration.
-  if (m_state == State::Waiting && m_server && m_server->isListening()) {
+  if (m_server && m_server->isListening()) {
     m_deadline.stop();
     releaseSocket();
     return;
   }
 #endif
-  finish(State::Failed);
+  interrupt();
+}
+
+void MicrophoneSession::sendStop()
+{
+  if (!m_socket || !m_verified || !m_helloReceived)
+    return;
+  // Explicit revocation is an authenticated frame, not a TCP FIN. Detach
+  // callbacks before flushing so the close cannot arm another retry.
+  auto *socket = std::exchange(m_socket, nullptr);
+  disconnect(socket, nullptr, this, nullptr);
+  connect(socket, &QSslSocket::disconnected, socket, &QObject::deleteLater);
+  // Closing while PCM is still arriving can cause a TCP reset before the
+  // peer reads the stop frame. Let the peer close first, discarding any
+  // in-flight bytes without delivering them to the stopped audio device.
+  connect(socket, &QSslSocket::readyRead, socket, [socket] { socket->readAll(); });
+  QTimer::singleShot(1500, socket, &QObject::deleteLater);
+  socket->readAll();
+#ifdef Q_OS_WIN
+  socket->write("\0\0", 2); // reserved zero-length audio frame
+#else
+  socket->write(&cancel, 1);
+#endif
+  socket->flush();
 }
 
 void MicrophoneSession::stop()
 {
+  sendStop();
   finish(State::Off);
 }
 
@@ -156,16 +262,12 @@ bool MicrophoneSession::prepareSocket(QSslSocket *socket)
     socket->setSocketOption(QAbstractSocket::LowDelayOption, 1);
     m_deadline.start(idleTimeout);
 #ifdef Q_OS_MACOS
-    socket->write(hello.data(), hello.size());
+    const auto id = m_sessionId.isEmpty() ? QByteArray(idSize, '\0') : m_sessionId;
+    socket->write(hello.toByteArray() + id);
 #endif
   });
   connect(socket, &QSslSocket::readyRead, this, &MicrophoneSession::readStream);
-  connect(socket, &QSslSocket::disconnected, this, [this] {
-    if (m_state == State::Active)
-      stop();
-    else
-      socketFailed();
-  });
+  connect(socket, &QSslSocket::disconnected, this, &MicrophoneSession::socketFailed);
   connect(socket, &QSslSocket::errorOccurred, this, [this](QAbstractSocket::SocketError error) {
     if (error != QAbstractSocket::RemoteHostClosedError || m_state != State::Active)
       socketFailed();
@@ -182,15 +284,43 @@ void MicrophoneSession::share(int inputPort, const QString &trustedPeer)
     return;
   }
   m_peer = trustedPeer;
-  m_server = new MicrophoneListener(this, [this](qintptr descriptor) { accept(descriptor); });
-  if (!m_server->listen(QHostAddress::Any, audioPort(inputPort))) {
-    finish(State::Failed);
+  m_port = inputPort;
+  m_online = true;
+  beginTransport();
+}
+#endif
+
+void MicrophoneSession::beginTransport()
+{
+  if (m_sleeping || !m_online || !audioPort(m_port) || !configuredProbeIdentity().valid()) {
+    interrupt();
     return;
   }
-  m_acceptDeadline.start(90000);
-  setState(State::Waiting);
+#ifdef Q_OS_WIN
+  m_server = new MicrophoneListener(this, [this](qintptr descriptor) { accept(descriptor); });
+  if (!m_server->listen(QHostAddress::Any, audioPort(m_port))) {
+    interrupt();
+    return;
+  }
+  if (m_sessionId.isEmpty()) {
+    m_acceptDeadline.start(90000);
+    setState(State::Waiting);
+  }
+#else
+  m_socket = new QSslSocket(this);
+  if (m_host.isEmpty() || !prepareSocket(m_socket)) {
+    interrupt();
+    return;
+  }
+  m_deadline.start(8000);
+  if (m_sessionId.isEmpty())
+    setState(State::Waiting);
+  if (m_socket)
+    m_socket->connectToHostEncrypted(m_host, audioPort(m_port));
+#endif
 }
 
+#ifdef Q_OS_WIN
 void MicrophoneSession::accept(qintptr descriptor)
 {
   auto *socket = new QSslSocket(this);
@@ -211,8 +341,13 @@ void MicrophoneSession::accept(qintptr descriptor)
 void MicrophoneSession::sendAudio()
 {
   QByteArray pcm;
+  if (!m_socket || !m_online || m_sleeping)
+    return;
   if (!m_capture.read(pcm)) {
-    finish(State::CaptureFailed);
+    if (!m_sessionId.isEmpty())
+      interrupt();
+    else
+      finish(State::CaptureFailed);
     return;
   }
   if (pcm.isEmpty())
@@ -227,7 +362,8 @@ void MicrophoneSession::sendAudio()
     qToBigEndian(length, packet.data());
     std::copy_n(pcm.constData() + offset, length, packet.data() + sizeof(length));
     if (m_socket->write(packet) != packet.size() || !m_socket) {
-      finish(State::Failed);
+      if (m_socket)
+        socketFailed();
       return;
     }
   }
@@ -243,14 +379,10 @@ void MicrophoneSession::receive(const QString &host, int inputPort, const QStrin
     return;
   }
   m_peer = trustedPeer;
-  m_socket = new QSslSocket(this);
-  if (!prepareSocket(m_socket)) {
-    finish(State::Failed);
-    return;
-  }
-  m_deadline.start(8000);
-  setState(State::Waiting);
-  m_socket->connectToHostEncrypted(host, audioPort(inputPort));
+  m_host = host;
+  m_port = inputPort;
+  m_online = true;
+  beginTransport();
 }
 #endif
 
@@ -266,44 +398,70 @@ void MicrophoneSession::readStream()
     return;
   }
   if (!m_helloReceived) {
-    if (m_pending.size() < hello.size())
+    if (m_pending.size() < hello.size() + idSize)
       return;
     if (!m_pending.startsWith(hello)) {
       socketFailed();
       return;
     }
-    m_pending.remove(0, hello.size());
+    m_handshakeId = m_pending.mid(hello.size(), idSize);
+    m_pending.remove(0, hello.size() + idSize);
     m_helloReceived = true;
+    const QByteArray emptyId(idSize, '\0');
 #ifdef Q_OS_WIN
     if (!m_pending.isEmpty()) {
-      finish(State::Failed);
+      socketFailed();
       return;
     }
+    if (m_handshakeId != (m_sessionId.isEmpty() ? emptyId : m_sessionId)) {
+      // Reject a stale request before starting capture. A fresh invitation
+      // remains available for a fresh request, never for a previous session.
+      m_socket->write(hello.toByteArray() + emptyId);
+      sendStop();
+      if (!m_sessionId.isEmpty())
+        finish(State::Off);
+      else
+        socketFailed();
+      return;
+    }
+    if (m_sessionId.isEmpty())
+      m_handshakeId = QUuid::createUuid().toRfc4122();
     if (!m_capture.start()) {
-      finish(State::CaptureFailed);
+      if (m_sessionId.isEmpty())
+        finish(State::CaptureFailed);
+      else
+        interrupt();
       return;
     }
     m_server->close();
     m_acceptDeadline.stop();
-    m_socket->write(hello.data(), hello.size());
-    m_captureTimer.start();
     m_deadline.start(idleTimeout);
-    setState(State::Active);
+    m_captureTimer.start();
+    m_socket->write(hello.toByteArray() + m_handshakeId);
+    return;
+#else
+    if (m_handshakeId == emptyId || (!m_sessionId.isEmpty() && m_handshakeId != m_sessionId)) {
+      finish(State::Off);
+      return;
+    }
 #endif
   }
 
 #ifdef Q_OS_WIN
-  // The receiver sends one heartbeat per second so capture stops promptly
-  // when a sleeping or disconnected Mac cannot close the socket cleanly.
-  for (const char heartbeat : std::as_const(m_pending)) {
-    if (heartbeat != '\0') {
+  for (const char message : std::exchange(m_pending, QByteArray{})) {
+    if (message == cancel) {
+      finish(State::Off);
+      return;
+    }
+    if (message == ready && m_state != State::Active) {
+      acknowledge();
+      if (!m_socket)
+        return;
+    } else if (message != '\0' || m_state != State::Active) {
       finish(State::Failed);
       return;
     }
-  }
-  if (!m_pending.isEmpty()) {
     m_deadline.start(idleTimeout);
-    m_pending.clear();
   }
 #endif
 
@@ -311,24 +469,33 @@ void MicrophoneSession::readStream()
   qsizetype offset = 0;
   while (m_pending.size() - offset >= 2) {
     const auto length = qFromBigEndian<quint16>(m_pending.constData() + offset);
-    if (length == 0 || length > maxPacket || length % microphoneSampleBytes != 0) {
+    if (length == 0) {
+      finish(State::Off);
+      return;
+    }
+    if (length > maxPacket || length % microphoneSampleBytes != 0) {
       finish(State::Failed);
       return;
     }
     if (m_pending.size() - offset < 2 + length)
       break;
-    if (m_state == State::Waiting) {
+    if (m_state != State::Active) {
       if (!m_output.start()) {
-        finish(State::Failed);
+        interrupt();
         return;
       }
       auto *keepAlive = new QTimer(m_socket);
-      connect(keepAlive, &QTimer::timeout, m_socket, [socket = m_socket] {
-        if (socket->bytesToWrite() < 4)
+      connect(keepAlive, &QTimer::timeout, this, [this, socket = m_socket] {
+        if (m_socket == socket && socket->state() == QAbstractSocket::ConnectedState && socket->bytesToWrite() < 4)
           socket->write("\0", 1);
       });
       keepAlive->start(1000);
-      setState(State::Active);
+      if (m_socket->write(&ready, 1) != 1 || !m_socket) {
+        if (m_socket)
+          socketFailed();
+        return;
+      }
+      acknowledge();
       if (!m_socket)
         return;
     }

@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: MIT
 
 #include "MainWindow.h"
+#include "common/CandidatePolicy.h"
+#include "core/PowerMonitor.h"
 #include "TlsUtility.h"
 #include "microphone/MicrophoneSession.h"
 #include "widgets/ConnectionHome.h"
@@ -37,10 +39,10 @@ void MainWindow::setupMicrophone()
   connect(&m_coreProcess, &CoreProcess::connectionStateChanged, this, &MainWindow::refreshMicrophone);
   connect(&m_coreProcess, &CoreProcess::processStateChanged, this, &MainWindow::refreshMicrophone);
   connect(&m_coreProcess, &CoreProcess::workspaceSnapshotReceived, this, &MainWindow::refreshMicrophone);
-  connect(&m_coreProcess, &CoreProcess::powerStateChanged, m_microphone, [this](bool sleeping) {
-    if (sleeping)
-      m_microphone->stop();
-  });
+  if (!m_powerMonitor)
+    m_powerMonitor = new deskflow::gui::PowerMonitor(this);
+  connect(m_powerMonitor, &deskflow::gui::PowerMonitor::sleepingChanged, m_microphone, &MicrophoneSession::setSleeping);
+  connect(&m_coreProcess, &CoreProcess::powerStateChanged, m_microphone, &MicrophoneSession::setSleeping);
 }
 
 QMap<QString, QString> MainWindow::microphoneTargets() const
@@ -74,11 +76,25 @@ void MainWindow::refreshMicrophone()
   if (!m_microphone)
     return;
   const auto targets = microphoneTargets();
-  if (m_microphone->running() && !targets.values().contains(m_microphone->peer()))
-    m_microphone->stop();
+  const bool online = targets.values().contains(m_microphone->peer());
+  if (m_microphone->running()) {
+    QString host;
+    bool revoked = Settings::value(deskflow::candidate::pausedKey).toBool() ||
+                   !deskflow::gui::TlsUtility::isEnabled() || !Settings::value(Settings::Security::CheckPeers).toBool();
+#ifdef Q_OS_MACOS
+    revoked |= !targets.isEmpty() && !online;
+    host = Settings::value(Settings::Client::RemoteHost).toString().trimmed();
+    if (host.startsWith('[') && host.endsWith(']'))
+      host = host.mid(1, host.size() - 2);
+#endif
+    if (revoked)
+      m_microphone->stop();
+    else
+      m_microphone->setPeerOnline(online, Settings::value(Settings::Core::Port).toInt(), host);
+  }
   m_stopMicrophone->setVisible(m_microphone->running());
 
-  if (targets.isEmpty()) {
+  if (targets.isEmpty() && !m_microphone->running()) {
     m_home->setMicrophoneText({});
     return;
   }
@@ -101,6 +117,11 @@ void MainWindow::refreshMicrophone()
 #else
     label = tr("Connecting microphone · Cancel");
 #endif
+    break;
+  case MicrophoneSession::State::Restoring:
+    label = tr("Cancel microphone reconnect");
+    detail = online ? tr("Reconnecting the microphone to the same computer.")
+                    : tr("Microphone paused until the same computer reconnects.");
     break;
   case MicrophoneSession::State::Active:
     label = tr("Stop microphone sharing");

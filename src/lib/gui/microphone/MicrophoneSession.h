@@ -20,10 +20,10 @@ public:
   explicit MicrophoneSession(QObject *parent);
   ~MicrophoneSession() override;
 
-  enum class State { Off, Waiting, Active, Failed, CaptureFailed };
+  enum class State { Off, Waiting, Active, Restoring, Failed, CaptureFailed };
   State state() const { return m_state; }
   QString peer() const { return m_peer; }
-  bool running() const { return m_state == State::Waiting || m_state == State::Active; }
+  bool running() const { return m_state == State::Waiting || m_state == State::Active || m_state == State::Restoring; }
 
 #ifdef Q_OS_WIN
   void share(int inputPort, const QString &trustedPeer);
@@ -32,12 +32,20 @@ public:
   void receive(const QString &host, int inputPort, const QString &trustedPeer);
 #endif
   void stop();
+  void setSleeping(bool sleeping);
+  void setPeerOnline(bool online, int inputPort, const QString &host);
 
 Q_SIGNALS:
   void changed();
 
 private:
   void finish(State);
+  void closeTransport();
+  void interrupt();
+  void retry();
+  void beginTransport();
+  void acknowledge();
+  void sendStop();
   void setState(State);
   bool prepareSocket(QSslSocket *);
   void socketFailed();
@@ -54,7 +62,16 @@ private:
 #endif
   QTcpServer *m_server = nullptr;
   QSslSocket *m_socket = nullptr;
-  QTimer m_deadline;
+  QTimer m_deadline, m_retry, m_recoveryDeadline;
+  // A nonempty session id is never persisted. A new invitation cannot
+  // satisfy an old resume request, even with the same pinned certificate.
+  QByteArray m_sessionId;
+  QByteArray m_handshakeId;
+  QString m_host;
+  int m_port = 0;
+  int m_delay = 500;
+  bool m_sleeping = false;
+  bool m_online = false;
   QByteArray m_pending;
   QString m_peer;
   State m_state = State::Off;

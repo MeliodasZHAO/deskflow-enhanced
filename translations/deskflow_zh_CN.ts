@@ -1116,6 +1116,18 @@ Do you want to connect to the server?
             <translation>打开听写设置</translation>
         </message>
         <message>
+            <source>Cancel microphone reconnect</source>
+            <translation>取消麦克风重连</translation>
+        </message>
+        <message>
+            <source>Reconnecting the microphone to the same computer.</source>
+            <translation>正在恢复与原电脑的麦克风共享。</translation>
+        </message>
+        <message>
+            <source>Microphone paused until the same computer reconnects.</source>
+            <translation>麦克风已暂停，原电脑重新连接后将自动恢复。</translation>
+        </message>
+        <message>
             <source>Stop microphone sharing</source>
             <translation>停止共享麦克风</translation>
         </message>
