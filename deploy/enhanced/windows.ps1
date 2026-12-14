@@ -42,10 +42,13 @@ Copy-Item build/translations/*.qm $translations
 Copy-Item "$qt/translations/qtbase_zh_CN.qm" "$translations/qt_zh_CN.qm"
 Copy-Item LICENSE "$stage/LICENSE.txt"
 Copy-Item LICENSES "$stage/LICENSES" -Recurse
+Copy-Item 'deploy/enhanced/runtime/LICENSES/*.txt' "$stage/LICENSES/"
+foreach ($id in 'Apache-2.0','LGPL-3.0-only','GPL-3.0-only') {
+  if (!(Test-Path "$stage/LICENSES/$id.txt")) { throw "Missing runtime license $id" }
+}
 Copy-Item deploy/enhanced/THIRD-PARTY.md "$stage/THIRD-PARTY.md"
 $opensslNotice = @('share/openssl/copyright','LICENSE.txt','LICENSE') | ForEach-Object { Join-Path $openssl $_ } | Where-Object { Test-Path $_ } | Select-Object -First 1
 if ($opensslNotice) { Copy-Item $opensslNotice "$stage/LICENSES/OpenSSL.txt" }
-if (!(Test-Path "$stage/LICENSES/Apache-2.0.txt")) { throw 'OpenSSL license missing.' }
 if (!(Get-ChildItem $stage -File -Filter 'libssl*.dll') -or !(Get-ChildItem $stage -File -Filter 'libcrypto*.dll')) { throw 'OpenSSL runtime is incomplete.' }
 foreach ($file in 'Qt6Core.dll','Qt6Widgets.dll','platforms/qwindows.dll','translations/deskflow_zh_CN.qm', 'vcruntime140.dll') {
   if (!(Test-Path "$stage/$file")) { throw "Missing package entry $file" }

@@ -43,6 +43,10 @@ ditto "$build/bin/DeskflowCandidate.app" "$app"
 "$qt/bin/macdeployqt" "$app" -always-overwrite -verbose=1
 cp "$root/LICENSE" "$stage/LICENSE.txt"
 ditto "$root/LICENSES" "$stage/LICENSES"
+ditto "$root/deploy/enhanced/runtime/LICENSES" "$stage/LICENSES"
+for id in Apache-2.0 LGPL-3.0-only GPL-3.0-only; do
+  [[ -s "$stage/LICENSES/$id.txt" ]]
+done
 cp "$root/deploy/enhanced/THIRD-PARTY.md" "$stage/THIRD-PARTY.md"
 ln -s /Applications "$stage/Applications"
 

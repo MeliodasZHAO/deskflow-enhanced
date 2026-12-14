@@ -2,12 +2,27 @@
 # SPDX-License-Identifier: MIT
 
 include(FetchContent)
-set(BUILD_TESTING OFF)
 FetchContent_Declare(aspl
   GIT_REPOSITORY https://github.com/gavv/libASPL.git
   GIT_TAG 633e0f70203edd87d320fc5a3cae901e1363aac5
+  SOURCE_SUBDIR src
 )
 FetchContent_MakeAvailable(aspl)
+
+# This pinned revision ships generated sources. Its optional regeneration
+# target declares duplicate empty byproducts, which Ninja rejects.
+file(GLOB aspl_sources CONFIGURE_DEPENDS "${aspl_SOURCE_DIR}/src/*.cpp")
+add_library(libASPL STATIC ${aspl_sources})
+target_include_directories(libASPL SYSTEM PUBLIC "${aspl_SOURCE_DIR}/include")
+target_link_libraries(libASPL PUBLIC "-framework CoreFoundation")
+target_compile_options(libASPL PRIVATE -Wno-invalid-offsetof)
+set_target_properties(libASPL PROPERTIES
+  CXX_STANDARD 17
+  POSITION_INDEPENDENT_CODE ON
+  AUTOMOC OFF
+  AUTOUIC OFF
+  AUTORCC OFF
+)
 
 add_library(DeskflowMicrophone MODULE Driver.cpp)
 target_link_libraries(DeskflowMicrophone PRIVATE libASPL "-framework CoreFoundation")
