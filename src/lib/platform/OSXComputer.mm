@@ -622,8 +622,39 @@ void OSXComputer::fakeMouseRelativeMove(int32_t dx, int32_t dy) const
   m_cursorPosValid = false;
 }
 
+void OSXComputer::fakeKeyDown(KeyID id, KeyModifierMask mask, KeyButton button, const std::string &lang)
+{
+  if (!m_isPrimary && m_isOnComputer &&
+      m_remoteShortcuts.press(id, mask, button, deskflow::platform::OSXRemoteShortcuts::sendDictation))
+    return;
+  PlatformComputer::fakeKeyDown(id, mask, button, lang);
+}
+
+bool OSXComputer::fakeKeyRepeat(KeyID id, KeyModifierMask mask, int32_t count, KeyButton button, const std::string &lang)
+{
+  return m_remoteShortcuts.consumed(button) || PlatformComputer::fakeKeyRepeat(id, mask, count, button, lang);
+}
+
+bool OSXComputer::fakeKeyUp(KeyButton button)
+{
+  return m_remoteShortcuts.release(button) || PlatformComputer::fakeKeyUp(button);
+}
+
+void OSXComputer::fakeAllKeysUp()
+{
+  m_remoteShortcuts.clear();
+  PlatformComputer::fakeAllKeysUp();
+}
+
 void OSXComputer::fakeMouseWheel(ScrollDelta delta) const
 {
+  using deskflow::platform::OSXRemoteShortcuts;
+  if (!m_isPrimary && m_isOnComputer && !m_buttonState.any()) {
+    const int steps = OSXRemoteShortcuts::wheelSteps(delta.x, delta.y, s_scrollDelta, getActiveModifiers());
+    if (steps && OSXRemoteShortcuts::navigatePicker(steps))
+      return;
+  }
+
   if (delta.x != 0 || delta.y != 0) {
     delta = applyScrollModifier(
         {static_cast<int32_t>(delta.x / s_scrollDelta), static_cast<int32_t>(delta.y / s_scrollDelta)}
@@ -818,6 +849,7 @@ bool OSXComputer::canLeave()
 
 void OSXComputer::leave()
 {
+  m_remoteShortcuts.clear();
   hideCursor();
 
   if (m_isPrimary) {

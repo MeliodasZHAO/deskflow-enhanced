@@ -11,6 +11,7 @@
 #include "deskflow/PlatformComputer.h"
 #include "platform/OSXClipboard.h"
 #include "platform/OSXPowerManager.h"
+#include "platform/OSXRemoteShortcuts.h"
 
 #include <Carbon/Carbon.h>
 #include <IOKit/IOMessage.h>
@@ -77,6 +78,11 @@ public:
   void fakeMouseMove(int32_t x, int32_t y) override;
   void fakeMouseRelativeMove(int32_t dx, int32_t dy) const override;
   void fakeMouseWheel(ScrollDelta delta) const override;
+
+  void fakeKeyDown(KeyID id, KeyModifierMask mask, KeyButton button, const std::string &lang) override;
+  bool fakeKeyRepeat(KeyID id, KeyModifierMask mask, int32_t count, KeyButton button, const std::string &lang) override;
+  bool fakeKeyUp(KeyButton button) override;
+  void fakeAllKeysUp() override;
 
   // IPlatformComputer overrides
   void enable() override;
@@ -219,6 +225,7 @@ private:
   using HotKeyToIDMap = std::map<HotKeyItem, uint32_t>;
 
   // true if screen is being used as a primary screen, false otherwise
+  deskflow::platform::OSXRemoteShortcuts m_remoteShortcuts;
   bool m_isPrimary;
 
   // true if mouse has entered the screen
