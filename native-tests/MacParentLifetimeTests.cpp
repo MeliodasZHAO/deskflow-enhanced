@@ -1,6 +1,9 @@
 // SPDX-FileCopyrightText: (C) 2026 Deskflow Developers
 // SPDX-License-Identifier: GPL-2.0-only WITH LicenseRef-OpenSSL-Exception
 #include "common/MacParentLifetime.h"
+#include "common/MacInstanceLock.h"
+#include <QSharedMemory>
+#include <QUuid>
 #include <QTest>
 #include <poll.h>
 #include <signal.h>
@@ -9,6 +12,37 @@ class MacParentLifetimeTests : public QObject
 {
   Q_OBJECT
 private Q_SLOTS:
+  void removedTemporaryKeyCannotSplitLiveInstance()
+  {
+    using Lock = deskflow::MacInstanceLock;
+    const auto id = "deskflow-test-" + QUuid::createUuid().toString(QUuid::Id128);
+    const auto path = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) +
+                      "/Deskflow/InstanceLocks/" + id + ".lock";
+    {
+      Lock owner;
+      QCOMPARE(owner.acquire(id), Lock::Result::Acquired);
+      QSharedMemory first(id);
+      QVERIFY(first.create(1));
+      // Recreate the temporary Qt key, without touching an application key.
+      const auto key = first.nativeKey();
+      QVERIFY(QFile::rename(key, key + ".saved"));
+      QSharedMemory second(id);
+      QVERIFY(second.create(1));
+      for (int i = 0; i < 32; ++i) {
+        Lock other;
+        QCOMPARE(other.acquire(id), Lock::Result::Busy);
+      }
+      // Qt also needs the original inode for a clean detach.
+      QVERIFY(second.detach());
+      QVERIFY(QFile::rename(key + ".saved", key));
+      QVERIFY(first.detach());
+    }
+    {
+      Lock restarted;
+      QCOMPARE(restarted.acquire(id), Lock::Result::Acquired);
+    }
+    QVERIFY(QFile::remove(path));
+  }
   void rejectsNonParents()
   {
     QCOMPARE(deskflow::mac::parentExitDescriptor(1), -1);

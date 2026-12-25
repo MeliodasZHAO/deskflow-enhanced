@@ -29,6 +29,9 @@
 #include <QApplication>
 #include <QFileInfo>
 #include <QSharedMemory>
+#ifdef Q_OS_MACOS
+#include "common/MacInstanceLock.h"
+#endif
 #include <QTextStream>
 #include <QThread>
 #ifdef Q_OS_MACOS
@@ -172,6 +175,16 @@ int main(int argc, char **argv)
                                                : QString(kCoreBinName)
   );
 
+#ifdef Q_OS_MACOS
+  deskflow::MacInstanceLock owner;
+  if (!deskflow::lab::IsolatedSession::active() && parser.singleInstanceOnly()) {
+    const auto ownership = owner.acquire(QString(kCoreBinName));
+    if (ownership == deskflow::MacInstanceLock::Result::Busy)
+      return s_exitDuplicate;
+    if (ownership != deskflow::MacInstanceLock::Result::Acquired)
+      return s_exitConfig;
+  }
+#endif
   // Attempt to attach first and detach in order to clean up stale shm chunks
   // This can happen if the previous instance was killed or crashed
   if (sharedMemory.attach())

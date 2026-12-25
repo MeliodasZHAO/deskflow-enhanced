@@ -9,6 +9,9 @@
 #include <QProcess>
 #include <QRandomGenerator>
 #include <QSharedMemory>
+#ifdef Q_OS_MACOS
+#include "common/MacInstanceLock.h"
+#endif
 #include <QUuid>
 #include <cstring>
 
@@ -30,6 +33,11 @@ bool noGuiInstance(const QString &key)
 {
   if (key.isEmpty())
     return false;
+#ifdef Q_OS_MACOS
+  deskflow::MacInstanceLock owner;
+  if (owner.acquire(key) != deskflow::MacInstanceLock::Result::Acquired)
+    return false;
+#endif
   QSharedMemory memory(key);
   if (memory.attach(QSharedMemory::ReadOnly)) {
     memory.detach();
