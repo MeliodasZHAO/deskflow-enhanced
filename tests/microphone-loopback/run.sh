@@ -14,5 +14,8 @@ python3 probes.py "$root"
 cmake -S . -B test-build "-DROOT=$root"
 cmake --build test-build -j 3
 python3 exercise.py
+python3 reboot.py
+python3 persisted.py
+python3 asymmetric.py
 python3 churn.py
 python3 extra.py

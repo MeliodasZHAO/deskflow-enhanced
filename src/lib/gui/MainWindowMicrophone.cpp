@@ -22,6 +22,7 @@ using deskflow::gui::MicrophoneSession;
 void MainWindow::setupMicrophone()
 {
   m_microphone = new MicrophoneSession(this);
+  m_microphone->configureRecovery(Settings::settingsPath());
   m_stopMicrophone = new QAction(tr("Stop microphone sharing"), this);
   m_stopMicrophone->setVisible(false);
   if (auto *menu = m_trayIcon->contextMenu())
@@ -82,10 +83,12 @@ void MainWindow::refreshMicrophone()
     bool revoked = Settings::value(deskflow::candidate::pausedKey).toBool() ||
                    !deskflow::gui::TlsUtility::isEnabled() || !Settings::value(Settings::Security::CheckPeers).toBool();
 #ifdef Q_OS_MACOS
-    revoked |= !targets.isEmpty() && !online;
+    revoked |= (!targets.isEmpty() && !online) || m_coreProcess.mode() == CoreMode::Server;
     host = Settings::value(Settings::Client::RemoteHost).toString().trimmed();
     if (host.startsWith('[') && host.endsWith(']'))
       host = host.mid(1, host.size() - 2);
+#else
+    revoked |= m_coreProcess.mode() == CoreMode::Client;
 #endif
     if (revoked)
       m_microphone->stop();

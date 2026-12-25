@@ -31,6 +31,8 @@ public:
 #ifdef Q_OS_MACOS
   void receive(const QString &host, int inputPort, const QString &trustedPeer);
 #endif
+  // Call once during startup. No policy file means process-local consent.
+  void configureRecovery(const QString &directory);
   void stop();
   void setSleeping(bool sleeping);
   void setPeerOnline(bool online, int inputPort, const QString &host);
@@ -58,13 +60,18 @@ private:
   QTimer m_captureTimer, m_acceptDeadline;
 #endif
 #ifdef Q_OS_MACOS
+  void waitForInvitation();
   MicrophoneOutput m_output;
 #endif
   QTcpServer *m_server = nullptr;
   QSslSocket *m_socket = nullptr;
   QTimer m_deadline, m_retry, m_recoveryDeadline;
-  // A nonempty session id is never persisted. A new invitation cannot
-  // satisfy an old resume request, even with the same pinned certificate.
+  void saveRecovery();
+  void forgetRecovery();
+  QString m_recoveryPath;
+  QString m_permittedPeer;
+  QByteArray m_localPin;
+  // A fresh invitation never satisfies an old resume request.
   QByteArray m_sessionId;
   QByteArray m_handshakeId;
   QString m_host;

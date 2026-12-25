@@ -53,6 +53,10 @@ try:
     time.sleep(0.8)
     assert s.status()[2] == 0
     r.cmd("begin")
+    s.wait(0)
+    r.wait(1)
+    assert s.status()[2] == 0 and r.status()[2] == 0
+    r.cmd("stop")
     same(0)
     ok("lost stop while offline, new invitation cannot use old consent")
     paired()
