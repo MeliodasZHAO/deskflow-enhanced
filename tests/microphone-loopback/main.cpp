@@ -100,7 +100,7 @@ int main(int argc, char **argv)
   int port = args.at(1).toInt();
   QString pin = args.at(2);
   auto session = new MicrophoneSession(&app);
-  using S = MicrophoneSession::State;
+  session->configureRecovery(args[3] + ".profile");
   auto say = [&] {
     QTextStream(stdout) << int(session->state()) << ' '
 #if defined(SENDER)

@@ -37,6 +37,9 @@
 #include <QLoggingCategory>
 #include <QMessageBox>
 #include <QSharedMemory>
+#ifdef Q_OS_MACOS
+#include "common/MacInstanceLock.h"
+#endif
 #include <QTimer>
 
 #if defined(Q_OS_MACOS)
@@ -185,6 +188,21 @@ int main(int argc, char *argv[])
 #endif
 #ifndef DESKFLOW_LAB_BUILD
   const auto shmId = QStringLiteral("%1-gui").arg(kAppId);
+#ifdef Q_OS_MACOS
+  deskflow::MacInstanceLock owner;
+  const auto ownership = owner.acquire(shmId);
+  if (ownership == deskflow::MacInstanceLock::Result::Error) {
+    qCritical("Could not lock the GUI instance directory");
+    return s_exitConfig;
+  }
+  if (ownership == deskflow::MacInstanceLock::Result::Busy) {
+    QLocalSocket activation;
+    activation.connectToServer(shmId, QLocalSocket::ReadOnly);
+    activation.waitForConnected(400);
+    // A login item racing session restore must not trigger launchd retries.
+    return s_exitSuccess;
+  }
+#endif
   // Create a shared memory segment with a unique key
   // This is to prevent a new instance from running if one is already running
   QSharedMemory sharedMemory(shmId);
@@ -210,7 +228,11 @@ int main(int argc, char *argv[])
       QMessageBox::information(nullptr, kAppName, QObject::tr("%1 is already running").arg(kAppName));
     }
     socket.disconnectFromServer();
+#ifdef Q_OS_MACOS
+    return s_exitSuccess;
+#else
     return s_exitDuplicate;
+#endif
   }
 #endif
 

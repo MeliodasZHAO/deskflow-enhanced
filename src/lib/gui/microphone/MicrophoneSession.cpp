@@ -4,6 +4,11 @@
 #include "MicrophoneSession.h"
 #include "core/ConfiguredTlsProbe.h"
 
+#include <QCryptographicHash>
+#include <QFileInfo>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QSaveFile>
 #include <QNetworkProxy>
 #include <QSslConfiguration>
 #include <QSslSocket>
@@ -27,6 +32,27 @@ constexpr char cancel = 'S';
 constexpr int maxPacket = 4096;
 constexpr int maxPendingBytes = 24576;
 constexpr int idleTimeout = 3000;
+
+QJsonObject recoveryRecord(const QString &path)
+{
+  const QFileInfo info(path);
+  QFile file(path);
+  if (info.isSymLink() || !info.isFile() || !file.open(QIODevice::ReadOnly) || file.size() > 1024)
+    return {};
+  return QJsonDocument::fromJson(file.read(1025)).object();
+}
+
+QByteArray localPin(const ProbeIdentity &identity)
+{
+  if (!identity.valid())
+    return {};
+  return identity.certificates.first().digest(QCryptographicHash::Sha256).toHex();
+}
+
+bool validHex(const QByteArray &text, int bytes)
+{
+  return text.size() == bytes * 2 && QByteArray::fromHex(text).toHex() == text;
+}
 
 quint16 audioPort(int inputPort)
 {
@@ -64,7 +90,16 @@ MicrophoneSession::MicrophoneSession(QObject *parent) : QObject(parent)
   connect(&m_retry, &QTimer::timeout, this, &MicrophoneSession::retry);
   connect(&m_recoveryDeadline, &QTimer::timeout, this, [this] { finish(State::Failed); });
   m_deadline.setSingleShot(true);
-  connect(&m_deadline, &QTimer::timeout, this, &MicrophoneSession::socketFailed);
+  connect(&m_deadline, &QTimer::timeout, this, [this] {
+#ifdef Q_OS_MACOS
+    if (m_state == State::Waiting && !m_verified && m_socket &&
+        m_socket->state() == QAbstractSocket::ConnectingState) {
+      waitForInvitation();
+      return;
+    }
+#endif
+    socketFailed();
+  });
 #ifdef Q_OS_WIN
   m_acceptDeadline.setSingleShot(true);
   connect(&m_acceptDeadline, &QTimer::timeout, this, [this] { finish(State::Failed); });
@@ -76,8 +111,60 @@ MicrophoneSession::MicrophoneSession(QObject *parent) : QObject(parent)
 
 MicrophoneSession::~MicrophoneSession()
 {
+  // A process shutdown is not a user clicking Stop. Never start a new
+  // transport or erase a mutually acknowledged ticket during teardown.
   blockSignals(true);
-  finish(State::Off);
+  closeTransport();
+}
+
+void MicrophoneSession::configureRecovery(const QString &directory)
+{
+  if (running() || directory.isEmpty() || !m_recoveryPath.isEmpty())
+    return;
+  const auto policy = recoveryRecord(directory + "/microphone-pair.json");
+  const auto peer = policy.value("peer").toString();
+  const auto local = policy.value("local").toString().toLatin1();
+  if (!validHex(local, 32) || !validHex(peer.toLatin1(), 32) || local == peer.toLatin1() ||
+      localPin(configuredProbeIdentity()) != local)
+    return;
+
+  m_localPin = local;
+  m_permittedPeer = peer;
+  m_recoveryPath = directory + "/microphone-resume.json";
+  const auto saved = recoveryRecord(m_recoveryPath);
+  const auto id = saved.value("session").toString().toLatin1();
+  if (saved.value("peer").toString() != peer || saved.value("local").toString().toLatin1() != local ||
+      !validHex(id, idSize) || id == QByteArray(idSize * 2, '0'))
+    return;
+
+  // Remain offline. Only a fresh, verified keyboard workspace can call
+  // setPeerOnline(true); no address or online status is read from disk.
+  m_peer = peer;
+  m_sessionId = QByteArray::fromHex(id);
+  setState(State::Restoring);
+}
+
+void MicrophoneSession::forgetRecovery()
+{
+  if (!m_recoveryPath.isEmpty() && QFileInfo::exists(m_recoveryPath) && !QFile::remove(m_recoveryPath))
+    qWarning("Could not clear saved microphone recovery");
+}
+
+void MicrophoneSession::saveRecovery()
+{
+  if (m_recoveryPath.isEmpty() || m_peer != m_permittedPeer || !m_socket ||
+      m_socket->localCertificate().digest(QCryptographicHash::Sha256).toHex() != m_localPin)
+    return;
+  const QJsonObject saved{{"local", QString::fromLatin1(m_localPin)}, {"peer", m_peer},
+                          {"session", QString::fromLatin1(m_sessionId.toHex())}};
+  const auto bytes = QJsonDocument(saved).toJson(QJsonDocument::Compact);
+  QSaveFile file(m_recoveryPath);
+  if (!file.open(QIODevice::WriteOnly) ||
+      !file.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner) ||
+      file.write(bytes) != bytes.size() || !file.commit()) {
+    forgetRecovery();
+    qWarning("Could not save microphone recovery");
+  }
 }
 
 void MicrophoneSession::setState(State state)
@@ -108,6 +195,7 @@ void MicrophoneSession::closeTransport()
 
 void MicrophoneSession::finish(State state)
 {
+  forgetRecovery();
   m_retry.stop();
   m_recoveryDeadline.stop();
   m_sessionId.clear();
@@ -121,6 +209,7 @@ void MicrophoneSession::finish(State state)
 void MicrophoneSession::acknowledge()
 {
   m_sessionId = m_handshakeId;
+  saveRecovery();
   m_recoveryDeadline.stop();
   m_retry.stop();
   m_delay = 500;
@@ -149,7 +238,7 @@ void MicrophoneSession::interrupt()
 
 void MicrophoneSession::retry()
 {
-  if (m_state == State::Restoring && !m_sessionId.isEmpty() && m_online && !m_sleeping)
+  if ((m_state == State::Restoring || m_state == State::Waiting) && m_online && !m_sleeping)
     beginTransport();
 }
 
@@ -188,6 +277,18 @@ void MicrophoneSession::releaseSocket()
   m_helloReceived = false;
   m_verified = false;
 }
+
+#ifdef Q_OS_MACOS
+void MicrophoneSession::waitForInvitation()
+{
+  // A fresh local click can precede the sender opening its listener. Do
+  // not convert a resume ticket into an invitation, or extend the deadline.
+  releaseSocket();
+  m_deadline.stop();
+  m_retry.start(m_delay);
+  m_delay = std::min(4000, m_delay * 2);
+}
+#endif
 
 void MicrophoneSession::socketFailed()
 {
@@ -235,7 +336,8 @@ void MicrophoneSession::stop()
 bool MicrophoneSession::prepareSocket(QSslSocket *socket)
 {
   const auto identity = configuredProbeIdentity();
-  if (!identity.valid() || !QSslSocket::supportsSsl())
+  if (!identity.valid() || !QSslSocket::supportsSsl() ||
+      (!m_sessionId.isEmpty() && m_peer == m_permittedPeer && localPin(identity) != m_localPin))
     return false;
 
   auto tls = QSslConfiguration::defaultConfiguration();
@@ -269,6 +371,14 @@ bool MicrophoneSession::prepareSocket(QSslSocket *socket)
   connect(socket, &QSslSocket::readyRead, this, &MicrophoneSession::readStream);
   connect(socket, &QSslSocket::disconnected, this, &MicrophoneSession::socketFailed);
   connect(socket, &QSslSocket::errorOccurred, this, [this](QAbstractSocket::SocketError error) {
+#ifdef Q_OS_MACOS
+    if (m_state == State::Waiting && m_sessionId.isEmpty() && !m_verified &&
+        (error == QAbstractSocket::ConnectionRefusedError || error == QAbstractSocket::SocketTimeoutError ||
+         error == QAbstractSocket::NetworkError || error == QAbstractSocket::HostNotFoundError)) {
+      waitForInvitation();
+      return;
+    }
+#endif
     if (error != QAbstractSocket::RemoteHostClosedError || m_state != State::Active)
       socketFailed();
   });
@@ -313,8 +423,11 @@ void MicrophoneSession::beginTransport()
     return;
   }
   m_deadline.start(8000);
-  if (m_sessionId.isEmpty())
+  if (m_sessionId.isEmpty()) {
+    if (!m_recoveryDeadline.isActive())
+      m_recoveryDeadline.start(recoveryWindow);
     setState(State::Waiting);
+  }
   if (m_socket)
     m_socket->connectToHostEncrypted(m_host, audioPort(m_port));
 #endif
@@ -440,6 +553,12 @@ void MicrophoneSession::readStream()
     m_socket->write(hello.toByteArray() + m_handshakeId);
     return;
 #else
+    if (m_handshakeId == emptyId && m_sessionId.isEmpty()) {
+      // The pinned sender retired its own stale session. Our explicit
+      // request is still valid, but it must wait for fresh sender consent.
+      waitForInvitation();
+      return;
+    }
     if (m_handshakeId == emptyId || (!m_sessionId.isEmpty() && m_handshakeId != m_sessionId)) {
       finish(State::Off);
       return;
